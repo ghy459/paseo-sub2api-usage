@@ -1,0 +1,23 @@
+# Sub2API Usage
+
+The Codex card in Paseo Usage shows how much quota remains across the OpenAI accounts in your Sub2API pool. The same report is available in `paseo usage`.
+
+## How it works
+
+By default, the plugin includes active, schedulable accounts. Each window shows the average percentage across accounts that reported that window. A small plan and a large plan have equal weight. The reset time is the earliest reported reset among accounts with usage, falling back to all accounts in the window. Failed quota requests are counted separately.
+
+## Setup
+
+Use Paseo 0.20.3 or later with a Sub2API instance reachable from the daemon. Enable plugins on that host. In **Settings → Plugins → Sub2API Usage**, enter the Sub2API base URL and a scoped read-only Admin API Key. Grant `accounts.read` and `openai.quota.read`. Add `accounts.stats.read` for today's request and token totals.
+
+Select **Test connection** to check account listing, then **Save connection** and refresh Usage. Turn on **Show per-account rows** to see account names and individual limits. Turn off **Only schedulable accounts** to include paused and inactive OpenAI accounts.
+
+## Credentials and data access
+
+The daemon uses the first configured key in this order, paired with its server URL.
+
+1. Paseo host settings.
+2. `$PASEO_HOME/plugin-data/sub2api-usage/credentials.json` with fields `baseUrl` and `adminApiKey`. The default home is `~/.paseo`.
+3. The daemon environment variables `SUB2API_BASE_URL` and `SUB2API_ADMIN_API_KEY`.
+
+The default URL is `http://127.0.0.1:28080` on the daemon host. Use HTTPS for a remote instance. The daemon sends the key in the `x-api-key` header to the configured Sub2API Admin API. Refreshes read account details and quotas and send selected account IDs to the daily stats endpoint. The plugin rejects redirects and caches reports through Paseo for five minutes.

@@ -1,0 +1,16 @@
+node_modules/
+*.tsbuildinfo
+*.log
+*.tgz
+.env
+.env.*
+.npmrc
+.paseo/
+plugin-data/
+credentials*.json
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*

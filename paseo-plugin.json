@@ -1,0 +1,15 @@
+{
+  "id": "sub2api-usage",
+  "name": "Sub2API Usage",
+  "description": "Show aggregated and per-account OpenAI/Codex quotas from a self-hosted Sub2API instance in Paseo Usage.",
+  "translations": {
+    "zh-CN": {
+      "name": "Sub2API 用量",
+      "description": "在 Paseo 用量面板中展示自建 Sub2API 的调度池汇总与各账号实时剩余额度。"
+    }
+  },
+  "media": [],
+  "requirements": {
+    "paseo": ">=0.20.3"
+  }
+}
