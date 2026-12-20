@@ -16,11 +16,13 @@ import {
 import { z } from "zod";
 import { normalizeBaseUrl, type sub2apiSettings } from "../shared/contracts.js";
 import {
-  fetchOpenAiAccountQuota,
+  fetchAccountQuota,
   fetchTodayStatsBatch,
+  isActive,
   listAllAccounts,
   resolveConfig,
   Sub2ApiAuthError,
+  supportsQuota,
   type Sub2ApiAccount,
   type Sub2ApiQuotaData,
   type Sub2ApiQuotaWindow,
@@ -105,8 +107,7 @@ function formatCompactTokens(tokens: number): string {
 function accountDisplayName(account: Sub2ApiAccount): string {
   const name = account.name.trim();
   const base = name || `Account #${account.id}`;
-  const active = account.status === "active" && account.schedulable;
-  return active ? base : `${base} [paused]`;
+  return isActive(account) ? base : `${base} [paused]`;
 }
 
 function parseNumericBalance(value: number | string | null | undefined): number | null {
@@ -123,9 +124,9 @@ export function createSub2ApiUsageSource(
 ): UsageSourceRegistration {
   return {
     id: "sub2api",
-    label: "Codex",
+    label: "Sub2API",
     icon: "icon.svg",
-    providers: ["sub2api", "codex"],
+    providers: ["sub2api", "codex", "claude"],
     input: usageInputSchema,
     refresh: "automatic",
     cacheTtlMs: 300_000,
@@ -134,11 +135,14 @@ export function createSub2ApiUsageSource(
       const cfg = await resolveConfig(settings);
       if (scope.kind === "session") {
         if (!cfg.adminApiKey) return [];
-        const sessionBaseUrl = scope.env.OPENAI_BASE_URL?.trim();
+        const sessionBaseUrl = (scope.provider === "claude"
+          ? scope.env.ANTHROPIC_BASE_URL
+          : scope.env.OPENAI_BASE_URL)?.trim();
         const matchesSub2ApiBase =
           Boolean(sessionBaseUrl) && normalizeBaseUrl(sessionBaseUrl) === cfg.baseUrl;
         const matchesProvider =
-          scope.provider === "sub2api" || (scope.provider === "codex" && matchesSub2ApiBase);
+          scope.provider === "sub2api" ||
+          ((scope.provider === "codex" || scope.provider === "claude") && matchesSub2ApiBase);
         if (!matchesProvider) return [];
       }
       const key = `sub2api-${hashAccountKey(cfg.baseUrl).slice(0, 16)}`;
@@ -158,7 +162,7 @@ export function createSub2ApiUsageSource(
         return unavailable({
           kind: "no_quota",
           detail:
-            "Set a Sub2API Admin API Key in Settings → Plugins → Sub2API Usage (requires accounts.read and openai.quota.read).",
+            "Set a Sub2API Admin API Key in Settings → Plugins → Sub2API Usage.",
         });
       }
 
@@ -175,32 +179,25 @@ export function createSub2ApiUsageSource(
         };
       }
 
-      const openAiAccounts = allAccounts
-        .filter((account) => account.platform === "openai")
+      const supported = allAccounts
+        .filter(supportsQuota)
         .sort((a, b) => a.id - b.id);
-
-      const activeSchedulable = openAiAccounts.filter(
-        (account) => account.status === "active" && account.schedulable,
-      );
-      const pausedOrInactive = openAiAccounts.filter(
-        (account) => !(account.status === "active" && account.schedulable),
-      );
-
-      const selected = cfg.onlySchedulable ? activeSchedulable : openAiAccounts;
+      const active = supported.filter(isActive);
+      const selected = cfg.onlySchedulable ? active : supported;
       if (selected.length === 0) {
         return unavailable({
           kind: "no_quota",
           detail: cfg.onlySchedulable
-            ? `No schedulable OpenAI accounts in Sub2API (${pausedOrInactive.length} paused/inactive).`
-            : "No OpenAI accounts found in Sub2API.",
+            ? "No schedulable Codex or Claude accounts in Sub2API."
+            : "No supported Codex or Claude accounts found in Sub2API.",
         });
       }
 
       const [quotaSettled, todayStats] = await Promise.all([
         Promise.allSettled(
           selected.map(async (account): Promise<AccountQuotaResult> => {
-            const quota = await fetchOpenAiAccountQuota(cfg.baseUrl, cfg.adminApiKey, account.id);
-            return { account, quota };
+            const quota = await fetchAccountQuota(cfg.baseUrl, cfg.adminApiKey, account);
+            return quota ? { account, quota } : { account, quota, error: "No quota data available" };
           }),
         ),
         fetchTodayStatsBatch(
@@ -222,14 +219,15 @@ export function createSub2ApiUsageSource(
       const failed = results.filter((item) => item.quota === null);
 
       if (succeeded.length === 0) {
-        const firstErr = failed[0]?.error ?? "Failed to query OpenAI account quotas from Sub2API.";
+        const firstErr = failed[0]?.error ?? "Failed to query account quotas from Sub2API.";
         return { status: "error", error: firstErr };
       }
 
-      // Group windows by duration bucket across selected accounts to compute pool-level summaries.
+      // Group IDs describe routing. Each account contributes once to its platform's pool.
       const buckets = new Map<
         string,
         {
+          pool: "Codex" | "Claude";
           meta: WindowBucketMeta;
           entries: Array<{ usedPct: number; resetAt: number | null }>;
         }
@@ -243,6 +241,7 @@ export function createSub2ApiUsageSource(
 
       for (const item of succeeded) {
         const quota = item.quota!;
+        const pool = item.account.platform === "anthropic" ? "Claude" : "Codex";
 
         if (quota.rate_limit_reset_credits?.available_count != null) {
           hasResetCreditsField = true;
@@ -268,11 +267,13 @@ export function createSub2ApiUsageSource(
               ? win.reset_at
               : null;
 
-          const existing = buckets.get(meta.key);
+          const bucketKey = `${pool}:${meta.key}`;
+          const existing = buckets.get(bucketKey);
           if (existing) {
             existing.entries.push({ usedPct: win.used_percent, resetAt });
           } else {
-            buckets.set(meta.key, {
+            buckets.set(bucketKey, {
+              pool,
               meta,
               entries: [{ usedPct: win.used_percent, resetAt }],
             });
@@ -295,8 +296,12 @@ export function createSub2ApiUsageSource(
         }
       }
 
-      const sortedBuckets = [...buckets.values()].sort((a, b) => a.meta.order - b.meta.order);
-      const poolWindows: UsageWindow[] = sortedBuckets.map(({ meta, entries }) => {
+      const sortedBuckets = [...buckets.values()].sort((a, b) => {
+        if (a.pool !== b.pool) return a.pool === "Codex" ? -1 : 1;
+        return a.meta.order - b.meta.order;
+      });
+      const multiplePools = new Set(sortedBuckets.map((bucket) => bucket.pool)).size > 1;
+      const poolWindows: UsageWindow[] = sortedBuckets.map(({ pool, meta, entries }) => {
         const avgUsed = round1(
           entries.reduce((sum, entry) => sum + entry.usedPct, 0) / entries.length,
         );
@@ -311,9 +316,9 @@ export function createSub2ApiUsageSource(
           candidateResets.length > 0 ? Math.min(...candidateResets) : null;
 
         return windowFromUsedPct({
-          id: `pool_${meta.key}`,
-          label: `Pool · ${meta.label}`,
-          shortLabel: meta.shortLabel,
+          id: pool === "Codex" ? `pool_${meta.key}` : `claude_pool_${meta.key}`,
+          label: `${pool} Pool · ${meta.label}`,
+          shortLabel: multiplePools ? `${pool} ${meta.shortLabel}` : meta.shortLabel,
           summary: true,
           utilizationPct: avgUsed,
           durationSeconds: meta.durationSeconds,
@@ -326,7 +331,7 @@ export function createSub2ApiUsageSource(
       if (windows.length === 0) {
         return unavailable({
           kind: "no_quota",
-          detail: "Sub2API returned no quota windows for the selected OpenAI accounts.",
+          detail: "Sub2API returned no quota windows for the selected accounts.",
         });
       }
 
@@ -376,9 +381,7 @@ export function createSub2ApiUsageSource(
         });
       }
 
-      const planLabel = cfg.onlySchedulable
-        ? `${activeSchedulable.length} active`
-        : `${selected.length} accounts (${activeSchedulable.length} active)`;
+      const planLabel = `${active.length} ${active.length === 1 ? "account" : "accounts"} active`;
 
       return {
         status: "available",

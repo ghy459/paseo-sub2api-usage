@@ -2,7 +2,7 @@
   "name": "sub2api-usage",
   "private": true,
   "version": "1.0.0",
-  "description": "Show pooled OpenAI account quotas from Sub2API in Paseo Usage.",
+  "description": "Show separate Codex and Claude quota pools from Sub2API in Paseo Usage.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ghy459/paseo-sub2api-usage.git"
@@ -10,7 +10,6 @@
   "files": [
     "paseo-plugin.json",
     "icon.svg",
-    "PASEO-LICENSE.txt",
     "OVERVIEW.md",
     "OVERVIEW.*.md",
     "index.client.ts",

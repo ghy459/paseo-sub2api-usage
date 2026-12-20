@@ -39,6 +39,19 @@ const quotaWindowSchema = z.object({
   reset_at: z.number().nullable().optional(),
 });
 
+const claudeWindowSchema = z.object({
+  utilization: z.number().nullish(),
+  utilization_unknown: z.boolean().optional(),
+  resets_at: z.string().nullish(),
+});
+
+const claudeUsageSchema = z.object({
+  data: z.object({
+    five_hour: claudeWindowSchema.nullish(),
+    seven_day: claudeWindowSchema.nullish(),
+  }).nullish(),
+});
+
 const quotaResponseSchema = z.object({
   code: z.number().optional(),
   data: z
@@ -92,6 +105,16 @@ export type Sub2ApiAccount = z.infer<typeof accountSchema>;
 export type Sub2ApiQuotaWindow = z.infer<typeof quotaWindowSchema>;
 export type Sub2ApiQuotaData = NonNullable<z.infer<typeof quotaResponseSchema>["data"]>;
 export type Sub2ApiTodayStat = { requests: number; tokens: number; cost: number };
+
+export function supportsQuota(account: Sub2ApiAccount): boolean {
+  if (account.platform === "openai") return true;
+  return account.platform === "anthropic" &&
+    (account.type === "oauth" || account.type === "setup-token");
+}
+
+export function isActive(account: Sub2ApiAccount): boolean {
+  return account.status === "active" && account.schedulable;
+}
 
 export interface ResolvedConfig {
   baseUrl: string;
@@ -222,13 +245,37 @@ export async function listAllAccounts(
   return all;
 }
 
-export async function fetchOpenAiAccountQuota(
+function claudeWindow(
+  window: z.infer<typeof claudeWindowSchema> | null | undefined,
+  duration: number,
+): Sub2ApiQuotaWindow | null {
+  if (window?.utilization == null || window.utilization_unknown) return null;
+  const reset = Date.parse(window.resets_at ?? "");
+  return {
+    used_percent: window.utilization,
+    limit_window_seconds: duration,
+    reset_at: Number.isFinite(reset) ? reset / 1000 : null,
+  };
+}
+
+export async function fetchAccountQuota(
   baseUrl: string,
   adminApiKey: string,
-  accountId: number,
+  account: Sub2ApiAccount,
 ): Promise<Sub2ApiQuotaData | null> {
+  if (account.platform === "anthropic") {
+    const json = await fetchJson(
+      `${baseUrl}/api/v1/admin/accounts/${account.id}/usage?source=passive`,
+      adminApiKey,
+    );
+    const { data } = claudeUsageSchema.parse(json);
+    const primary_window = claudeWindow(data?.five_hour, 18_000);
+    const secondary_window = claudeWindow(data?.seven_day, 604_800);
+    if (!primary_window && !secondary_window) return null;
+    return { rate_limit: { primary_window, secondary_window } };
+  }
   const json = await fetchJson(
-    `${baseUrl}/api/v1/admin/openai/accounts/${accountId}/quota`,
+    `${baseUrl}/api/v1/admin/openai/accounts/${account.id}/quota`,
     adminApiKey,
   );
   const parsed = quotaResponseSchema.parse(json);

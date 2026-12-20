@@ -4,7 +4,7 @@ import {
   sub2apiSettings,
   testConnectionRpc,
 } from "./shared/contracts.js";
-import { listAllAccounts, resolveConfig } from "./server/sub2api.js";
+import { isActive, listAllAccounts, resolveConfig, supportsQuota } from "./server/sub2api.js";
 import { createSub2ApiUsageSource } from "./server/usage.js";
 
 export default function contribute(server: PluginServerContext) {
@@ -26,14 +26,13 @@ export default function contribute(server: PluginServerContext) {
       };
     }
     try {
-      const accounts = await listAllAccounts(cfg.baseUrl, cfg.adminApiKey);
-      const openAi = accounts.filter((a) => a.platform === "openai");
-      const active = openAi.filter((a) => a.status === "active" && a.schedulable);
-      const paused = openAi.length - active.length;
+      const accounts = (await listAllAccounts(cfg.baseUrl, cfg.adminApiKey)).filter(supportsQuota);
+      const active = accounts.filter(isActive);
+      const paused = accounts.length - active.length;
       return {
         ok: true,
-        message: `Connected to ${cfg.baseUrl}: ${active.length} active schedulable, ${paused} paused (${openAi.length} OpenAI accounts total).`,
-        totalOpenAiAccounts: openAi.length,
+        message: `Connected to ${cfg.baseUrl}. Active: ${active.length}. Paused or inactive: ${paused}.`,
+        totalOpenAiAccounts: accounts.filter((account) => account.platform === "openai").length,
         activeSchedulableAccounts: active.length,
         pausedAccounts: paused,
       };

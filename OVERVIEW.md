@@ -1,16 +1,16 @@
 # Sub2API Usage
 
-The Codex card in Paseo Usage shows how much quota remains across the OpenAI accounts in your Sub2API pool. The same report is available in `paseo usage`.
+The Sub2API card in Paseo Usage shows separate Codex and Claude quota pools. The same report is available in `paseo usage`.
 
 ## How it works
 
-By default, the plugin includes active, schedulable accounts. Each window shows the average percentage across accounts that reported that window. A small plan and a large plan have equal weight. The reset time is the earliest reported reset among accounts with usage, falling back to all accounts in the window. Failed quota requests are counted separately.
+The plugin groups active, schedulable accounts by platform. OpenAI accounts contribute to Codex Pool. Anthropic OAuth and setup-token accounts contribute to Claude Pool using five-hour and weekly usage samples collected by Sub2API. Windows with unknown utilization are skipped. Each window averages the reporting accounts in its pool with equal weight. The reset time is the earliest reported reset among accounts with usage, falling back to all accounts in that window. Today's totals cover both pools.
 
 ## Setup
 
-Use Paseo 0.20.3 or later with a Sub2API instance reachable from the daemon. Enable plugins on that host. In **Settings → Plugins → Sub2API Usage**, enter the Sub2API base URL and a scoped read-only Admin API Key. Grant `accounts.read` and `openai.quota.read`. Add `accounts.stats.read` for today's request and token totals.
+Use Paseo 0.20.3 or later with a Sub2API instance reachable from the daemon. Enable plugins on that host. In **Settings → Plugins → Sub2API Usage**, enter the Sub2API base URL and a scoped read-only Admin API Key. Grant `accounts.read` for the account list, `openai.quota.read` for Codex and `accounts.usage.read` for Claude. Add `accounts.stats.read` for today's request and token totals.
 
-Select **Test connection** to check account listing, then **Save connection** and refresh Usage. Turn on **Show per-account rows** to see account names and individual limits. Turn off **Only schedulable accounts** to include paused and inactive OpenAI accounts.
+Select **Test connection** to check account listing, then **Save connection** and refresh Usage. Turn on **Show per-account rows** to see account names and individual limits. Turn off **Only schedulable accounts** to include paused and inactive accounts.
 
 ## Credentials and data access
 

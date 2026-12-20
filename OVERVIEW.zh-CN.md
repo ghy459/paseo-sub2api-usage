@@ -1,16 +1,16 @@
 # Sub2API 用量
 
-在 Paseo 的 Usage 面板中，Codex 卡片展示自建 Sub2API 的 OpenAI 账号池剩余额度。也可以通过 `paseo usage` 查看。
+在 Paseo 的 Usage 面板中，Sub2API 卡片分别展示 Codex 和 Claude 账号池的剩余额度。也可以通过 `paseo usage` 查看。
 
 ## 统计方式
 
-默认只统计状态为活跃且已开启调度的账号。每个时间窗口对成功返回该窗口的账号取百分比平均值，不同套餐权重相同。重置时间优先取已有消耗的账号中最早的时间。若该窗口没有消耗，则取所有账号中最早的重置时间。请求失败的账号另行计数。
+默认按平台汇总活跃且已开启调度的账号。OpenAI 账号归入 Codex Pool，Anthropic 的 OAuth 和 setup-token 账号归入 Claude Pool。Claude 使用 Sub2API 已采集的 5 小时和每周数据，跳过使用率未知的窗口。各池独立计算每个窗口的百分比平均值，不同套餐权重相同。重置时间优先取已有消耗的账号中最早的时间。今日用量合计涵盖两个池。
 
 ## 配置
 
-使用 Paseo 0.20.3 或更高版本，在运行插件的主机上启用插件。打开 **Settings → Plugins → Sub2API Usage**，填写该主机可访问的 Sub2API 地址和只读管理密钥。需要 `accounts.read` 和 `openai.quota.read`，如需今日请求数和 Token 总量，再授予 `accounts.stats.read`。
+使用 Paseo 0.20.3 或更高版本，在运行插件的主机上启用插件。打开 **Settings → Plugins → Sub2API Usage**，填写该主机可访问的 Sub2API 地址和只读管理密钥。账号列表需要 `accounts.read`，Codex 需要 `openai.quota.read`，Claude 需要 `accounts.usage.read`。如需今日请求数和 Token 总量，再授予 `accounts.stats.read`。
 
-点击 **Test connection** 检查账号列表访问权限，再点 **Save connection**，然后刷新 Usage。开启 **Show per-account rows** 可查看账号名称和单号额度。关闭 **Only schedulable accounts** 可将已暂停或不活跃的 OpenAI 账号纳入统计。
+点击 **Test connection** 检查账号列表访问权限，再点 **Save connection**，然后刷新 Usage。开启 **Show per-account rows** 可查看账号名称和单号额度。关闭 **Only schedulable accounts** 可将已暂停或不活跃的账号纳入统计。
 
 ## 凭据和数据访问
 

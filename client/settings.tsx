@@ -117,7 +117,7 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
     }
   }
 
-  let keyHint = "Use a read-only key with accounts.read and openai.quota.read.";
+  let keyHint = "Use accounts.read plus openai.quota.read for Codex or accounts.usage.read for Claude.";
   if (changedUrlWithOldKey) {
     keyHint = "The URL changed. Clear the saved key or enter a new key for this server.";
   } else if (credStatus.data?.source === "file") {
