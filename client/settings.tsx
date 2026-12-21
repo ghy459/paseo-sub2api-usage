@@ -45,6 +45,18 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
     queryKey: ["sub2api-usage", "providers"],
     queryFn: () => paseo.providers.snapshot(),
   });
+  const [liveSnapshotEntries, setLiveSnapshotEntries] = useState<
+    NonNullable<typeof providersQuery.data>["entries"] | null
+  >(null);
+
+  useEffect(() => {
+    setLiveSnapshotEntries(null);
+    return paseo.providers.subscribe((update) => {
+      if (update.cwd == null) {
+        setLiveSnapshotEntries(update.entries);
+      }
+    });
+  }, [paseo]);
   const connectionUrl = baseUrlDraft.trim() || credStatus.data?.baseUrl || defaultBaseUrl;
 
   const testMutation = useMutation({
@@ -111,20 +123,28 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
   const revision = settings.revision;
   const linkedProviders = normalizeLinkedProviders(values.linkedProviders);
   const linkedSet = new Set(linkedProviders);
-  const snapshotEntries = providersQuery.data?.entries ?? [];
+  const snapshotEntries = liveSnapshotEntries ?? providersQuery.data?.entries ?? [];
   const snapshotById = new Map(snapshotEntries.map((entry) => [entry.provider, entry]));
+  const probingProviders = snapshotEntries.some(
+    (entry) => entry.enabled && entry.status === "loading",
+  );
   const visibleProviders: Array<{ id: string; label: string; hint?: string }> = [];
 
   for (const entry of snapshotEntries) {
-    if (!entry.enabled && !linkedSet.has(entry.provider)) continue;
+    const isLinked = linkedSet.has(entry.provider);
+    const isInstalledAndEnabled =
+      entry.enabled && (entry.status === "ready" || entry.status === "error");
+    if (!isInstalledAndEnabled && !isLinked) continue;
     const label = entry.label?.trim() || entry.provider;
     const parts: string[] = [];
     if (label !== entry.provider) parts.push(entry.provider);
     if (entry.source === "custom") parts.push("custom");
     if (!entry.enabled) {
       parts.push("disabled");
-    } else if (entry.status === "unavailable" || entry.status === "error") {
-      parts.push(entry.status);
+    } else if (entry.status === "unavailable") {
+      parts.push("not installed");
+    } else if (entry.status === "error") {
+      parts.push("error");
     }
     visibleProviders.push({
       id: entry.provider,
@@ -233,10 +253,10 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
                 : "Disabled until you select at least one provider below. The plugin never guesses by URL."
             }
           />
-          {providersQuery.isPending ? (
+          {providersQuery.isPending || probingProviders ? (
             <SettingsRow
               label="Loading providers"
-              hint="Reading configured providers on this host..."
+              hint="Checking installed providers on this host..."
             />
           ) : null}
           {providersQuery.isError ? (
@@ -249,10 +269,13 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
               }
             />
           ) : null}
-          {!providersQuery.isPending && !providersQuery.isError && visibleProviders.length === 0 ? (
+          {!providersQuery.isPending &&
+          !probingProviders &&
+          !providersQuery.isError &&
+          visibleProviders.length === 0 ? (
             <SettingsRow
-              label="No enabled providers"
-              hint="Enable a provider in Paseo settings first, then select it here."
+              label="No installed providers"
+              hint="Install and enable a provider in Settings → Providers first, then select it here."
             />
           ) : null}
           {visibleProviders.map((provider) => (
