@@ -3,7 +3,11 @@ import { homedir } from "node:os";
 import path from "node:path";
 import type { PluginSettings } from "@getpaseo/plugin/server";
 import { z } from "zod";
-import { normalizeBaseUrl, type sub2apiSettings } from "../shared/contracts.js";
+import {
+  normalizeBaseUrl,
+  normalizeLinkedProviders,
+  type sub2apiSettings,
+} from "../shared/contracts.js";
 
 const localCredentialsSchema = z.object({
   baseUrl: z.string().optional(),
@@ -120,8 +124,22 @@ export interface ResolvedConfig {
   baseUrl: string;
   adminApiKey: string;
   source: "settings" | "file" | "env" | "none";
+  linkedProviders: string[];
   onlySchedulable: boolean;
   showPerAccountWindows: boolean;
+}
+
+export async function readLinkedProviders(
+  settings: PluginSettings<typeof sub2apiSettings.schema>,
+): Promise<string[]> {
+  try {
+    const state = await settings.read();
+    return state.status === "ready"
+      ? normalizeLinkedProviders(state.values.linkedProviders)
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 export class Sub2ApiAuthError extends Error {
@@ -184,6 +202,7 @@ export async function resolveConfig(
     baseUrl,
     adminApiKey,
     source: adminApiKey ? source : "none",
+    linkedProviders: normalizeLinkedProviders(saved?.linkedProviders),
     onlySchedulable: saved?.onlySchedulable ?? true,
     showPerAccountWindows: saved?.showPerAccountWindows ?? false,
   };

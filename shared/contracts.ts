@@ -2,10 +2,24 @@ import { defineRpc, defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 
 export const defaultBaseUrl = "http://127.0.0.1:28080";
+export const SUB2API_USAGE_PROVIDER_ENV = "PASEO_SUB2API_USAGE_PROVIDER";
 
 export function normalizeBaseUrl(raw?: string): string {
   const trimmed = raw?.trim().replace(/\/+$/, "") || defaultBaseUrl;
   return trimmed.replace(/\/v1$/i, "");
+}
+
+export function normalizeLinkedProviders(raw?: readonly string[]): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+  for (const entry of raw) {
+    const id = entry.trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    normalized.push(id);
+  }
+  return normalized;
 }
 
 export const sub2apiSettings = defineSettings({
@@ -15,6 +29,7 @@ export const sub2apiSettings = defineSettings({
   schema: z.object({
     baseUrl: z.string().default(""),
     adminApiKey: z.string().default(""),
+    linkedProviders: z.array(z.string()).default([]),
     onlySchedulable: z.boolean().default(true),
     showPerAccountWindows: z.boolean().default(false),
   }),

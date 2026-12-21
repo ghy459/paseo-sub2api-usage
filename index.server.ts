@@ -1,16 +1,42 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import {
+  SUB2API_USAGE_PROVIDER_ENV,
   credentialStatusRpc,
   sub2apiSettings,
   testConnectionRpc,
 } from "./shared/contracts.js";
-import { isActive, listAllAccounts, resolveConfig, supportsQuota } from "./server/sub2api.js";
+import {
+  isActive,
+  listAllAccounts,
+  readLinkedProviders,
+  resolveConfig,
+  supportsQuota,
+} from "./server/sub2api.js";
 import { createSub2ApiUsageSource } from "./server/usage.js";
 
 export default function contribute(server: PluginServerContext) {
   const settings = server.registerSettings(sub2apiSettings);
 
   server.registerUsageSource(createSub2ApiUsageSource(settings));
+
+  server.addHook("agent.open.before", async ({ request }) => {
+    const linkedProviders = await readLinkedProviders(settings);
+    if (!linkedProviders.includes(request.provider)) {
+      if (SUB2API_USAGE_PROVIDER_ENV in request.env) {
+        const env = { ...request.env };
+        delete env[SUB2API_USAGE_PROVIDER_ENV];
+        return { ...request, env };
+      }
+      return;
+    }
+    return {
+      ...request,
+      env: {
+        ...request.env,
+        [SUB2API_USAGE_PROVIDER_ENV]: request.provider,
+      },
+    };
+  });
 
   server.handle(credentialStatusRpc, async () => {
     const cfg = await resolveConfig(settings);

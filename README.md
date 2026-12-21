@@ -14,7 +14,8 @@ paseo plugin add github:ghy459/paseo-sub2api-usage
 
 1. 在运行插件的 Paseo 主机上启用插件，打开 **Settings → Plugins → Sub2API Usage**。
 2. 填入该主机能访问的 Sub2API **Base URL** 和只读 **Admin API Key**。账号列表需要 `accounts.read`，Codex 需要 `openai.quota.read`，Claude 需要 `accounts.usage.read`。可选的 `accounts.stats.read` 用于今日请求数和 Token 统计。
-3. 点击 **Test connection** 验证账号列表访问权限，再点 **Save connection**。打开 **Usage** 刷新，查看额度。
+3. 点击 **Test connection** 验证账号列表访问权限，再点 **Save connection**。打开 **Usage** 刷新，即可看到全局账号池额度卡片。
+4. 如需在 Agent 聊天窗口的用量弹窗或 `paseo usage --agent` 中关联此 Sub2API，请在 **Linked Providers** 中手动勾选实际走该 Sub2API 的 Paseo Provider（内置或自定义均可）。**默认不勾选任何 Provider 时不会启用会话级关联**，插件也不会按 URL 猜测；勾选后仅关联选中的 Provider，新开或重开对应会话后生效。
 
 For setup in English, see the [configuration and permissions guide](OVERVIEW.md).
 

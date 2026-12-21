@@ -1,5 +1,6 @@
 import {
   type PluginSurfaceProps,
+  usePaseo,
   useRpc,
   useSettings,
 } from "@getpaseo/plugin/client";
@@ -20,11 +21,13 @@ import {
   credentialStatusRpc,
   defaultBaseUrl,
   normalizeBaseUrl,
+  normalizeLinkedProviders,
   sub2apiSettings,
   testConnectionRpc,
 } from "../shared/contracts";
 
 export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
+  const paseo = usePaseo();
   const settings = useSettings(sub2apiSettings);
   const getCredentialStatus = useRpc(credentialStatusRpc);
   const testConnection = useRpc(testConnectionRpc);
@@ -37,6 +40,10 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
   const credStatus = useQuery({
     queryKey: ["sub2api-usage", "credential-status"],
     queryFn: () => getCredentialStatus({}),
+  });
+  const providersQuery = useQuery({
+    queryKey: ["sub2api-usage", "providers"],
+    queryFn: () => paseo.providers.snapshot(),
   });
   const connectionUrl = baseUrlDraft.trim() || credStatus.data?.baseUrl || defaultBaseUrl;
 
@@ -102,6 +109,39 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
 
   const values = settings.values;
   const revision = settings.revision;
+  const linkedProviders = normalizeLinkedProviders(values.linkedProviders);
+  const linkedSet = new Set(linkedProviders);
+  const snapshotEntries = providersQuery.data?.entries ?? [];
+  const snapshotById = new Map(snapshotEntries.map((entry) => [entry.provider, entry]));
+  const visibleProviders: Array<{ id: string; label: string; hint?: string }> = [];
+
+  for (const entry of snapshotEntries) {
+    if (!entry.enabled && !linkedSet.has(entry.provider)) continue;
+    const label = entry.label?.trim() || entry.provider;
+    const parts: string[] = [];
+    if (label !== entry.provider) parts.push(entry.provider);
+    if (entry.source === "custom") parts.push("custom");
+    if (!entry.enabled) {
+      parts.push("disabled");
+    } else if (entry.status === "unavailable" || entry.status === "error") {
+      parts.push(entry.status);
+    }
+    visibleProviders.push({
+      id: entry.provider,
+      label,
+      hint: parts.length > 0 ? parts.join(" · ") : undefined,
+    });
+  }
+
+  for (const id of linkedProviders) {
+    if (snapshotById.has(id)) continue;
+    visibleProviders.push({
+      id,
+      label: id,
+      hint: "Not currently configured on this host",
+    });
+  }
+
   const changedUrlWithOldKey =
     Boolean(values.adminApiKey.trim()) &&
     values.adminApiKey.trim() === apiKeyDraft.trim() &&
@@ -115,6 +155,13 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
     } else if (settings.saveError) {
       toast.error(settings.saveError);
     }
+  }
+
+  function toggleLinkedProvider(providerId: string, enabled: boolean) {
+    const nextLinked = enabled
+      ? normalizeLinkedProviders([...linkedProviders, providerId])
+      : linkedProviders.filter((id) => id !== providerId);
+    void saveChanges({ ...values, linkedProviders: nextLinked });
   }
 
   let keyHint = "Use accounts.read plus openai.quota.read for Codex or accounts.usage.read for Claude.";
@@ -173,6 +220,53 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
               testMutation.mutate();
             }}
           />
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title="Linked Providers">
+        <SettingsCard>
+          <SettingsRow
+            label="Session usage association"
+            hint={
+              linkedProviders.length > 0
+                ? "Only selected providers link to Sub2API in chat usage popovers. Start a new session or reopen existing ones after adding a provider."
+                : "Disabled until you select at least one provider below. The plugin never guesses by URL."
+            }
+          />
+          {providersQuery.isPending ? (
+            <SettingsRow
+              label="Loading providers"
+              hint="Reading configured providers on this host..."
+            />
+          ) : null}
+          {providersQuery.isError ? (
+            <SettingsRow
+              label="Could not load providers"
+              error={
+                providersQuery.error instanceof Error
+                  ? providersQuery.error.message
+                  : String(providersQuery.error)
+              }
+            />
+          ) : null}
+          {!providersQuery.isPending && !providersQuery.isError && visibleProviders.length === 0 ? (
+            <SettingsRow
+              label="No enabled providers"
+              hint="Enable a provider in Paseo settings first, then select it here."
+            />
+          ) : null}
+          {visibleProviders.map((provider) => (
+            <SettingsSwitch
+              key={provider.id}
+              label={provider.label}
+              hint={provider.hint}
+              value={linkedSet.has(provider.id)}
+              disabled={settings.saving}
+              onValueChange={(nextVal) => {
+                toggleLinkedProvider(provider.id, nextVal);
+              }}
+            />
+          ))}
         </SettingsCard>
       </SettingsSection>
 

@@ -14,7 +14,10 @@ import {
   type UsageWindow,
 } from "@getpaseo/plugin/server/usage";
 import { z } from "zod";
-import { normalizeBaseUrl, type sub2apiSettings } from "../shared/contracts.js";
+import {
+  SUB2API_USAGE_PROVIDER_ENV,
+  type sub2apiSettings,
+} from "../shared/contracts.js";
 import {
   fetchAccountQuota,
   fetchTodayStatsBatch,
@@ -126,7 +129,6 @@ export function createSub2ApiUsageSource(
     id: "sub2api",
     label: "Sub2API",
     icon: "icon.svg",
-    providers: ["sub2api", "codex", "claude"],
     input: usageInputSchema,
     refresh: "automatic",
     cacheTtlMs: 300_000,
@@ -134,22 +136,16 @@ export function createSub2ApiUsageSource(
     async discover(scope: UsageScope): Promise<UsageAccount[]> {
       const cfg = await resolveConfig(settings);
       if (scope.kind === "session") {
-        if (!cfg.adminApiKey) return [];
-        const sessionBaseUrl = (scope.provider === "claude"
-          ? scope.env.ANTHROPIC_BASE_URL
-          : scope.env.OPENAI_BASE_URL)?.trim();
-        const matchesSub2ApiBase =
-          Boolean(sessionBaseUrl) && normalizeBaseUrl(sessionBaseUrl) === cfg.baseUrl;
-        const matchesProvider =
-          scope.provider === "sub2api" ||
-          ((scope.provider === "codex" || scope.provider === "claude") && matchesSub2ApiBase);
-        if (!matchesProvider) return [];
+        if (!cfg.adminApiKey || cfg.linkedProviders.length === 0) return [];
+        const taggedProvider = scope.env[SUB2API_USAGE_PROVIDER_ENV]?.trim();
+        if (!taggedProvider || !cfg.linkedProviders.includes(taggedProvider)) {
+          return [];
+        }
       }
       const key = `sub2api-${hashAccountKey(cfg.baseUrl).slice(0, 16)}`;
       return [
         {
           key,
-          provider: "sub2api",
           input: { target: "pool" },
         },
       ];
