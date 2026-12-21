@@ -48,6 +48,8 @@ export default function contribute(server: PluginServerContext) {
     if (!cfg.adminApiKey) {
       return {
         ok: false,
+        code: "missing_key" as const,
+        baseUrl: cfg.baseUrl,
         message: "Enter an Admin API Key for this Sub2API URL.",
       };
     }
@@ -57,6 +59,8 @@ export default function contribute(server: PluginServerContext) {
       const paused = accounts.length - active.length;
       return {
         ok: true,
+        code: "connected" as const,
+        baseUrl: cfg.baseUrl,
         message: `Connected to ${cfg.baseUrl}. Active: ${active.length}. Paused or inactive: ${paused}.`,
         totalOpenAiAccounts: accounts.filter((account) => account.platform === "openai").length,
         activeSchedulableAccounts: active.length,
@@ -65,6 +69,8 @@ export default function contribute(server: PluginServerContext) {
     } catch (error) {
       return {
         ok: false,
+        code: "error" as const,
+        baseUrl: cfg.baseUrl,
         message: error instanceof Error ? error.message : String(error),
       };
     }

@@ -52,6 +52,8 @@ export const testConnectionRpc = defineRpc({
   }),
   output: z.object({
     ok: z.boolean(),
+    code: z.enum(["connected", "missing_key", "error"]).optional(),
+    baseUrl: z.string().optional(),
     message: z.string(),
     totalOpenAiAccounts: z.number().optional(),
     activeSchedulableAccounts: z.number().optional(),

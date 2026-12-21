@@ -3,6 +3,7 @@ import {
   usePaseo,
   useRpc,
   useSettings,
+  useTranslation,
 } from "@getpaseo/plugin/client";
 import {
   Loading,
@@ -25,8 +26,10 @@ import {
   sub2apiSettings,
   testConnectionRpc,
 } from "../shared/contracts";
+import { messages } from "./messages";
 
 export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
+  const { t } = useTranslation(messages);
   const paseo = usePaseo();
   const settings = useSettings(sub2apiSettings);
   const getCredentialStatus = useRpc(credentialStatusRpc);
@@ -57,7 +60,33 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
       }
     });
   }, [paseo]);
+
   const connectionUrl = baseUrlDraft.trim() || credStatus.data?.baseUrl || defaultBaseUrl;
+
+  function formatTestResult(result: {
+    ok: boolean;
+    code?: "connected" | "missing_key" | "error";
+    baseUrl?: string;
+    message: string;
+    activeSchedulableAccounts?: number;
+    pausedAccounts?: number;
+  }): string {
+    if (result.code === "missing_key") {
+      return t("connection.testMissingKey");
+    }
+    if (
+      result.code === "connected" &&
+      result.activeSchedulableAccounts !== undefined &&
+      result.pausedAccounts !== undefined
+    ) {
+      return t("connection.testConnected", {
+        baseUrl: result.baseUrl ?? connectionUrl,
+        active: result.activeSchedulableAccounts,
+        paused: result.pausedAccounts,
+      });
+    }
+    return result.message;
+  }
 
   const testMutation = useMutation({
     mutationFn: () =>
@@ -66,10 +95,11 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
         adminApiKey: apiKeyDraft.trim() || undefined,
       }),
     onSuccess: (result) => {
+      const text = formatTestResult(result);
       if (result.ok) {
-        toast.show(result.message, { variant: "success" });
+        toast.show(text, { variant: "success" });
       } else {
-        toast.error(result.message);
+        toast.error(text);
       }
     },
     onError: (err) => {
@@ -99,16 +129,16 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
 
   if (settings.status === "invalid") {
     return (
-      <SettingsSection title="Sub2API Connection">
+      <SettingsSection title={t("connection.section")}>
         <SettingsCard>
           <SettingsRow
-            label="Settings invalid"
+            label={t("connection.invalid")}
             error={settings.error}
           />
           <SettingsAction
-            label="Reset settings"
-            hint="Restore default plugin settings"
-            actionLabel="Reset"
+            label={t("connection.resetLabel")}
+            hint={t("connection.resetHint")}
+            actionLabel={t("connection.resetAction")}
             disabled={settings.saving}
             onPress={() => {
               void settings.reset();
@@ -138,13 +168,13 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
     const label = entry.label?.trim() || entry.provider;
     const parts: string[] = [];
     if (label !== entry.provider) parts.push(entry.provider);
-    if (entry.source === "custom") parts.push("custom");
+    if (entry.source === "custom") parts.push(t("linkedProviders.tagCustom"));
     if (!entry.enabled) {
-      parts.push("disabled");
+      parts.push(t("linkedProviders.tagDisabled"));
     } else if (entry.status === "unavailable") {
-      parts.push("not installed");
+      parts.push(t("linkedProviders.tagNotInstalled"));
     } else if (entry.status === "error") {
-      parts.push("error");
+      parts.push(t("linkedProviders.tagError"));
     }
     visibleProviders.push({
       id: entry.provider,
@@ -158,7 +188,7 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
     visibleProviders.push({
       id,
       label: id,
-      hint: "Not currently configured on this host",
+      hint: t("linkedProviders.notConfiguredHint"),
     });
   }
 
@@ -170,7 +200,7 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
   async function saveChanges(next: typeof values) {
     const saved = await settings.save(next, revision);
     if (saved) {
-      toast.show("Sub2API settings saved", { variant: "success" });
+      toast.show(t("connection.savedToast"), { variant: "success" });
       void credStatus.refetch();
     } else if (settings.saveError) {
       toast.error(settings.saveError);
@@ -184,29 +214,29 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
     void saveChanges({ ...values, linkedProviders: nextLinked });
   }
 
-  let keyHint = "Use accounts.read plus openai.quota.read for Codex or accounts.usage.read for Claude.";
+  let keyHint = t("connection.apiKeyHintDefault");
   if (changedUrlWithOldKey) {
-    keyHint = "The URL changed. Clear the saved key or enter a new key for this server.";
+    keyHint = t("connection.apiKeyHintUrlChanged");
   } else if (credStatus.data?.source === "file") {
-    keyHint = "Using the daemon credentials file. Enter a key here to override.";
+    keyHint = t("connection.apiKeyHintFile");
   } else if (credStatus.data?.source === "env") {
-    keyHint = "Using SUB2API_ADMIN_API_KEY. Enter a key here to override.";
+    keyHint = t("connection.apiKeyHintEnv");
   }
 
   return (
     <View style={{ gap: 16 }}>
-      <SettingsSection title="Sub2API Connection">
+      <SettingsSection title={t("connection.section")}>
         <SettingsCard>
           <SettingsInput
-            label="Base URL"
-            hint="Sub2API origin URL as seen by the Paseo daemon"
+            label={t("connection.baseUrlLabel")}
+            hint={t("connection.baseUrlHint")}
             initialValue={values.baseUrl}
             placeholder={credStatus.data?.baseUrl || defaultBaseUrl}
             onChangeText={setBaseUrlDraft}
             disabled={settings.saving}
           />
           <SettingsInput
-            label="Admin API Key"
+            label={t("connection.apiKeyLabel")}
             hint={keyHint}
             initialValue={values.adminApiKey}
             placeholder="adm_sc_..."
@@ -215,9 +245,9 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
             disabled={settings.saving}
           />
           <SettingsAction
-            label="Save connection"
-            hint={settings.saveError ?? "Save URL and Admin API Key on this host"}
-            actionLabel={settings.saving ? "Saving..." : "Save"}
+            label={t("connection.saveLabel")}
+            hint={settings.saveError ?? t("connection.saveHint")}
+            actionLabel={settings.saving ? t("connection.savingAction") : t("connection.saveAction")}
             disabled={settings.saving || changedUrlWithOldKey}
             onPress={() => {
               void saveChanges({
@@ -228,13 +258,15 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
             }}
           />
           <SettingsAction
-            label="Test connection"
+            label={t("connection.testLabel")}
             hint={
               testMutation.data
-                ? testMutation.data.message
-                : "Verify key permissions and inspect account counts"
+                ? formatTestResult(testMutation.data)
+                : t("connection.testHint")
             }
-            actionLabel={testMutation.isPending ? "Testing..." : "Test"}
+            actionLabel={
+              testMutation.isPending ? t("connection.testingAction") : t("connection.testAction")
+            }
             disabled={testMutation.isPending || changedUrlWithOldKey}
             onPress={() => {
               testMutation.mutate();
@@ -243,25 +275,25 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="Linked Providers">
+      <SettingsSection title={t("linkedProviders.section")}>
         <SettingsCard>
           <SettingsRow
-            label="Session usage association"
+            label={t("linkedProviders.statusLabel")}
             hint={
               linkedProviders.length > 0
-                ? "Only selected providers link to Sub2API in chat usage popovers. Start a new session or reopen existing ones after adding a provider."
-                : "Disabled until you select at least one provider below. The plugin never guesses by URL."
+                ? t("linkedProviders.statusHintEnabled")
+                : t("linkedProviders.statusHintDisabled")
             }
           />
           {providersQuery.isPending || probingProviders ? (
             <SettingsRow
-              label="Loading providers"
-              hint="Checking installed providers on this host..."
+              label={t("linkedProviders.loadingLabel")}
+              hint={t("linkedProviders.loadingHint")}
             />
           ) : null}
           {providersQuery.isError ? (
             <SettingsRow
-              label="Could not load providers"
+              label={t("linkedProviders.errorLabel")}
               error={
                 providersQuery.error instanceof Error
                   ? providersQuery.error.message
@@ -274,8 +306,8 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
           !providersQuery.isError &&
           visibleProviders.length === 0 ? (
             <SettingsRow
-              label="No installed providers"
-              hint="Install and enable a provider in Settings → Providers first, then select it here."
+              label={t("linkedProviders.emptyLabel")}
+              hint={t("linkedProviders.emptyHint")}
             />
           ) : null}
           {visibleProviders.map((provider) => (
@@ -293,11 +325,11 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="Usage Display">
+      <SettingsSection title={t("display.section")}>
         <SettingsCard>
           <SettingsSwitch
-            label="Only schedulable accounts"
-            hint="Aggregate only accounts with status=active and schedulable=true"
+            label={t("display.onlySchedulableLabel")}
+            hint={t("display.onlySchedulableHint")}
             value={values.onlySchedulable}
             disabled={settings.saving}
             onValueChange={(nextVal) => {
@@ -305,8 +337,8 @@ export function Sub2ApiSettingsScreen({ theme }: PluginSurfaceProps) {
             }}
           />
           <SettingsSwitch
-            label="Show per-account rows"
-            hint="Include each account's individual 5h/7d windows below the pool summary"
+            label={t("display.showPerAccountLabel")}
+            hint={t("display.showPerAccountHint")}
             value={values.showPerAccountWindows}
             disabled={settings.saving}
             onValueChange={(nextVal) => {

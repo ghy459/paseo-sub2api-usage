@@ -1,10 +1,11 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
+import { messages } from "./client/messages";
 import { Sub2ApiSettingsScreen } from "./client/settings";
 
 export default function contribute(client: PluginClientContext) {
   client.addSettingsScreen({
     id: "settings",
-    title: "Sub2API Usage",
+    title: messages.message("settingsTitle"),
     icon: "Gauge",
     Component: Sub2ApiSettingsScreen,
   });
